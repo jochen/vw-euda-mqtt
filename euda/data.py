@@ -177,6 +177,21 @@ PINNED_FIELD_KEYS: dict[str, str] = {
 }
 
 
+# Fields that carry the time the car produced a report. The portal merges
+# several reports into one dataset and does not tie a value to its report, so
+# the newest of these is the best bound for "when was this measured".
+# car_captured_time alone is not enough: on 2026-12-05 battery_level_HV went
+# 64 -> 79 % while every car_captured_time stayed at 11:05 UTC (the old
+# report's), only car_captured_utc_timestamp / timestamp moved on (12:15 /
+# 12:34). Dating 79 % at 11:05 added the whole charge again -> soc_live 98 %.
+CAPTURE_FIELDS = frozenset({
+    "car_captured_time",
+    "car_captured_utc_timestamp",
+    "profile_state_report.car_captured_time",
+    "timestamp",
+})
+
+
 @dataclass
 class Dataset:
     """A parsed dataset JSON, enriched from the data dictionary."""
@@ -185,6 +200,8 @@ class Dataset:
     user_id: str | None
     points: dict[str, DataPoint] = field(default_factory=dict)  # by key
     captured_at: datetime | None = None
+    # Every car-side time stamp in the dataset (see CAPTURE_FIELDS).
+    capture_times: list[datetime] = field(default_factory=list)
 
     @classmethod
     def from_json(cls, payload: dict) -> "Dataset":
@@ -207,7 +224,7 @@ class Dataset:
                 cluster=meta.get("cluster") or None,
             )
             points[key] = dp
-            if field_name == "car_captured_time":
+            if field_name in CAPTURE_FIELDS:
                 ts = _parse_timestamp(dp.raw_value)
                 if ts:
                     captured.append(ts)
@@ -216,6 +233,7 @@ class Dataset:
             user_id=payload.get("user_id"),
             points=points,
             captured_at=max(captured) if captured else None,
+            capture_times=captured,
         )
 
     def by_field(self, field_name: str) -> DataPoint | None:

@@ -484,8 +484,8 @@ def _reading_time(ds: Dataset, entry: dict) -> float:
     """Best guess for when the car measured the values in ``ds``: the newest
     car capture time, but never later than the dataset's creation."""
     created = _created_on(entry) or datetime.now(timezone.utc)
-    t = ds.captured_at if ds.captured_at and ds.captured_at <= created else created
-    return t.timestamp()
+    times = [t for t in ds.capture_times if t <= created]
+    return (max(times) if times else created).timestamp()
 
 
 async def _maybe_refresh_identifier(client: EudaApiClient, vin: str, identifier: str) -> str | None:
